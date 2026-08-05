@@ -27,7 +27,8 @@ UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
 ALLOWED_EXTENSIONS = {".mp3", ".wav", ".flac", ".m4a", ".ogg", ".aac", ".wma"}
-MAX_UPLOAD_BYTES = 80 * 1024 * 1024  # 80 MB
+MAX_UPLOAD_BYTES = 120 * 1024 * 1024  # 120 MB — long songs as MP3/M4A
+STATUS_FILENAME = "status.json"
 
 executor = ThreadPoolExecutor(max_workers=1)
 jobs: dict[str, dict[str, Any]] = {}
@@ -94,9 +95,58 @@ def _public_job(job: dict[str, Any]) -> JobResponse:
         **{
             k: v
             for k, v in job.items()
-            if k not in {"source", "output_dir", "youtube_url"}
+            if k
+            not in {
+                "source",
+                "output_dir",
+                "youtube_url",
+                "upload_dir",
+            }
         }
     )
+
+
+def _status_path(job_id: str) -> Path:
+    return OUTPUT_DIR / job_id / STATUS_FILENAME
+
+
+def _persist_job(job_id: str) -> None:
+    """Write public job status to disk so polling survives reloads/tunnel blips."""
+    job = jobs.get(job_id)
+    if not job:
+        return
+    out_dir = Path(job.get("output_dir") or (OUTPUT_DIR / job_id))
+    out_dir.mkdir(parents=True, exist_ok=True)
+    payload = _public_job(job).model_dump()
+    path = out_dir / STATUS_FILENAME
+    path.write_text(__import__("json").dumps(payload), encoding="utf-8")
+
+
+def _load_persisted_job(job_id: str) -> JobResponse | None:
+    path = _status_path(job_id)
+    if path.exists():
+        import json
+
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return JobResponse(**data)
+    out = OUTPUT_DIR / job_id
+    if out.exists() and any(out.glob("*.wav")):
+        # Prefer completed harmony/band stems over intermediate vocals-only
+        stems = _stems_from_dir(job_id, out)
+        harmony = {"lead_vocal", "soprano", "alto", "tenor", "bass"}
+        ready = bool(harmony & {s.name for s in stems}) or any(
+            s.name in {"vocals", "drums", "no_vocals"} for s in stems
+        )
+        if ready and len(stems) >= 2:
+            return JobResponse(
+                id=job_id,
+                status=JobStatus.ready,
+                progress=1.0,
+                message="Ready",
+                filename=job_id,
+                stems=stems,
+            )
+    return None
 
 
 @app.get("/api/health")
@@ -137,7 +187,7 @@ async def create_job(
                 await out.close()
                 shutil.rmtree(job_upload, ignore_errors=True)
                 shutil.rmtree(job_output, ignore_errors=True)
-                raise HTTPException(status_code=400, detail="File too large (max 80 MB)")
+                raise HTTPException(status_code=400, detail="File too large (max 120 MB)")
             await out.write(chunk)
 
     jobs[job_id] = {
@@ -154,6 +204,7 @@ async def create_job(
         "source_type": "upload",
         "youtube_url": None,
     }
+    _persist_job(job_id)
 
     loop = asyncio.get_running_loop()
     loop.run_in_executor(executor, _run_job, job_id)
@@ -192,6 +243,7 @@ async def create_youtube_job(body: YoutubeJobRequest) -> JobResponse:
         "youtube_url": url,
         "upload_dir": str(job_upload),
     }
+    _persist_job(job_id)
 
     loop = asyncio.get_running_loop()
     loop.run_in_executor(executor, _run_job, job_id)
@@ -202,21 +254,12 @@ async def create_youtube_job(body: YoutubeJobRequest) -> JobResponse:
 @app.get("/api/jobs/{job_id}", response_model=JobResponse)
 async def get_job(job_id: str) -> JobResponse:
     job = jobs.get(job_id)
-    if not job:
-        # Recover from disk if server restarted
-        out = OUTPUT_DIR / job_id
-        if out.exists() and any(out.glob("*.wav")):
-            stems = _stems_from_dir(job_id, out)
-            return JobResponse(
-                id=job_id,
-                status=JobStatus.ready,
-                progress=1.0,
-                message="Ready",
-                filename=job_id,
-                stems=stems,
-            )
-        raise HTTPException(status_code=404, detail="Job not found")
-    return _public_job(job)
+    if job:
+        return _public_job(job)
+    persisted = _load_persisted_job(job_id)
+    if persisted:
+        return persisted
+    raise HTTPException(status_code=404, detail="Job not found")
 
 
 @app.get("/api/jobs/{job_id}/stems/{stem_name}")
@@ -296,6 +339,9 @@ def _progress_callback(job_id: str, progress: float, message: str) -> None:
     job["progress"] = max(0.0, min(1.0, progress))
     job["message"] = message
     job["status"] = JobStatus.processing
+    # Persist periodically so the UI can recover through tunnel blips
+    if progress >= 1.0 or int(progress * 20) != int((progress - 0.01) * 20):
+        _persist_job(job_id)
 
 
 def _run_job(job_id: str) -> None:
@@ -304,12 +350,14 @@ def _run_job(job_id: str) -> None:
         return
     job["status"] = JobStatus.processing
     job["error"] = None
+    _persist_job(job_id)
 
     try:
         # YouTube jobs download audio first
         if job.get("source_type") == "youtube" and not job.get("source"):
             job["message"] = "Downloading from YouTube…"
             job["progress"] = 0.03
+            _persist_job(job_id)
             upload_dir = Path(job["upload_dir"])
             audio_path, title = download_youtube_audio(
                 url=job["youtube_url"],
@@ -328,6 +376,7 @@ def _run_job(job_id: str) -> None:
         else:
             job["message"] = "Loading separation model…"
             job["progress"] = max(float(job.get("progress") or 0), 0.35)
+        _persist_job(job_id)
 
         stem_paths = separate_stems(
             source=Path(job["source"]),
@@ -346,18 +395,22 @@ def _run_job(job_id: str) -> None:
         job["progress"] = 1.0
         job["message"] = "Ready to practice"
         job["error"] = None
+        _persist_job(job_id)
     except YoutubeError as exc:
         job["status"] = JobStatus.error
         job["error"] = str(exc)
         job["message"] = "YouTube download failed"
+        _persist_job(job_id)
     except SeparationError as exc:
         job["status"] = JobStatus.error
         job["error"] = str(exc)
         job["message"] = "Separation failed"
+        _persist_job(job_id)
     except Exception as exc:  # noqa: BLE001
         job["status"] = JobStatus.error
         job["error"] = f"Unexpected error: {exc}"
         job["message"] = "Separation failed"
+        _persist_job(job_id)
 
 
 # Serve built frontend in production when present

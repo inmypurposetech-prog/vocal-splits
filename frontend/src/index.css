@@ -354,6 +354,13 @@ a {
   color: var(--cream-dim);
 }
 
+.processing-note {
+  max-width: 28rem;
+  margin: 0.35rem auto 0 !important;
+  font-size: 0.9rem;
+  opacity: 0.85;
+}
+
 .progress-track {
   width: min(420px, 80vw);
   height: 8px;

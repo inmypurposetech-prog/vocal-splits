@@ -122,7 +122,7 @@ export function UploadHero({ mode, onModeChange, onUpload, onYoutube, busy }: Pr
             <span>
               {picked
                 ? `${(picked.size / (1024 * 1024)).toFixed(1)} MB — ready to split`
-                : 'MP3, WAV, FLAC, M4A up to 80 MB'}
+                : 'MP3, WAV, FLAC, M4A up to 120 MB. Long songs take several minutes.'}
             </span>
           </div>
         )}

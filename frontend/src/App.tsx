@@ -33,10 +33,13 @@ export default function App() {
   const startPolling = useCallback(
     (jobId: string) => {
       stopPolling()
+      let misses = 0
       pollRef.current = window.setInterval(async () => {
         try {
           const next = await getJob(jobId)
+          misses = 0
           setJob(next)
+          setError(null)
           if (next.status === 'ready') {
             stopPolling()
             setPhase('studio')
@@ -46,11 +49,19 @@ export default function App() {
             setPhase('upload')
           }
         } catch (err) {
-          stopPolling()
-          setError(err instanceof Error ? err.message : 'Lost connection to server')
-          setPhase('upload')
+          // Tunnel blips are common on long jobs — keep waiting a while
+          misses += 1
+          if (misses >= 12) {
+            stopPolling()
+            setError(
+              err instanceof Error
+                ? `${err.message}. The job may still be running — refresh and try again shortly.`
+                : 'Lost connection to server',
+            )
+            setPhase('upload')
+          }
         }
-      }, 900)
+      }, 1500)
     },
     [stopPolling],
   )

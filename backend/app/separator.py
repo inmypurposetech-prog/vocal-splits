@@ -159,6 +159,21 @@ def _separate_harmony_pipeline(
 
     written = list(harmony_paths)
     if instr_path and instr_path.exists():
+        # Downsample instrumental to match practice stems (lighter browser load)
+        try:
+            import resampy
+            import soundfile as sf
+            import numpy as np
+            from .harmony import PRACTICE_SAMPLE_RATE
+
+            audio, sr = sf.read(str(instr_path), always_2d=True)
+            if audio.shape[1] > 1:
+                audio = audio.mean(axis=1, keepdims=True)
+            if sr != PRACTICE_SAMPLE_RATE:
+                audio = resampy.resample(audio.astype(np.float32), sr, PRACTICE_SAMPLE_RATE, axis=0)
+            sf.write(str(instr_path), audio, PRACTICE_SAMPLE_RATE, subtype="PCM_16")
+        except Exception:  # noqa: BLE001
+            pass
         written.append(instr_path)
 
     report(1.0, "Harmony parts ready")
