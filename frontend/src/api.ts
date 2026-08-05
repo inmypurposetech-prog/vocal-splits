@@ -17,6 +17,13 @@ export type Job = {
   mode: SeparationMode | null
   stems: StemInfo[]
   error: string | null
+  source_type?: string | null
+}
+
+async function readError(res: Response): Promise<string> {
+  const detail = await res.json().catch(() => null)
+  if (typeof detail?.detail === 'string') return detail.detail
+  return `Request failed (${res.status})`
 }
 
 export async function createJob(file: File, mode: SeparationMode): Promise<Job> {
@@ -26,10 +33,17 @@ export async function createJob(file: File, mode: SeparationMode): Promise<Job> 
     method: 'POST',
     body,
   })
-  if (!res.ok) {
-    const detail = await res.json().catch(() => null)
-    throw new Error(detail?.detail ?? `Upload failed (${res.status})`)
-  }
+  if (!res.ok) throw new Error(await readError(res))
+  return res.json()
+}
+
+export async function createYoutubeJob(url: string, mode: SeparationMode): Promise<Job> {
+  const res = await fetch('/api/jobs/youtube', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url, mode }),
+  })
+  if (!res.ok) throw new Error(await readError(res))
   return res.json()
 }
 

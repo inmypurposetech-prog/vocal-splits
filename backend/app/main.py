@@ -18,6 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .separator import SeparationError, separate_stems
+from .youtube import YoutubeError, download_youtube_audio, is_youtube_url
 
 ROOT = Path(__file__).resolve().parents[2]
 UPLOAD_DIR = ROOT / "uploads"
@@ -63,9 +64,11 @@ class JobResponse(BaseModel):
     mode: str | None = None
     stems: list[StemInfo] = Field(default_factory=list)
     error: str | None = None
+    source_type: str | None = None
 
 
-class SeparateRequest(BaseModel):
+class YoutubeJobRequest(BaseModel):
+    url: str = Field(..., min_length=8, max_length=500)
     mode: str = Field(
         default="two_stems",
         description="two_stems (vocals + instrumental) or four_stems (vocals/drums/bass/other)",
@@ -75,6 +78,22 @@ class SeparateRequest(BaseModel):
 def _safe_stem(name: str) -> str:
     cleaned = "".join(c if c.isalnum() or c in "._- " else "_" for c in name)
     return cleaned.strip()[:80] or "track"
+
+
+def _validate_mode(mode: str) -> str:
+    if mode not in {"two_stems", "four_stems"}:
+        raise HTTPException(status_code=400, detail="mode must be two_stems or four_stems")
+    return mode
+
+
+def _public_job(job: dict[str, Any]) -> JobResponse:
+    return JobResponse(
+        **{
+            k: v
+            for k, v in job.items()
+            if k not in {"source", "output_dir", "youtube_url"}
+        }
+    )
 
 
 @app.get("/api/health")
@@ -87,8 +106,7 @@ async def create_job(
     file: UploadFile = File(...),
     mode: str = "two_stems",
 ) -> JobResponse:
-    if mode not in {"two_stems", "four_stems"}:
-        raise HTTPException(status_code=400, detail="mode must be two_stems or four_stems")
+    mode = _validate_mode(mode)
 
     original = file.filename or "upload.wav"
     suffix = Path(original).suffix.lower()
@@ -130,12 +148,52 @@ async def create_job(
         "error": None,
         "source": str(dest),
         "output_dir": str(job_output),
+        "source_type": "upload",
+        "youtube_url": None,
     }
 
     loop = asyncio.get_running_loop()
     loop.run_in_executor(executor, _run_job, job_id)
 
-    return JobResponse(**{k: v for k, v in jobs[job_id].items() if k not in {"source", "output_dir"}})
+    return _public_job(jobs[job_id])
+
+
+@app.post("/api/jobs/youtube", response_model=JobResponse)
+async def create_youtube_job(body: YoutubeJobRequest) -> JobResponse:
+    mode = _validate_mode(body.mode)
+    url = body.url.strip()
+    if not is_youtube_url(url):
+        raise HTTPException(
+            status_code=400,
+            detail="Please paste a valid YouTube or YouTube Music link",
+        )
+
+    job_id = uuid.uuid4().hex
+    job_upload = UPLOAD_DIR / job_id
+    job_output = OUTPUT_DIR / job_id
+    job_upload.mkdir(parents=True, exist_ok=True)
+    job_output.mkdir(parents=True, exist_ok=True)
+
+    jobs[job_id] = {
+        "id": job_id,
+        "status": JobStatus.queued,
+        "progress": 0.0,
+        "message": "Queued — will download from YouTube",
+        "filename": "YouTube track",
+        "mode": mode,
+        "stems": [],
+        "error": None,
+        "source": None,
+        "output_dir": str(job_output),
+        "source_type": "youtube",
+        "youtube_url": url,
+        "upload_dir": str(job_upload),
+    }
+
+    loop = asyncio.get_running_loop()
+    loop.run_in_executor(executor, _run_job, job_id)
+
+    return _public_job(jobs[job_id])
 
 
 @app.get("/api/jobs/{job_id}", response_model=JobResponse)
@@ -155,7 +213,7 @@ async def get_job(job_id: str) -> JobResponse:
                 stems=stems,
             )
         raise HTTPException(status_code=404, detail="Job not found")
-    return JobResponse(**{k: v for k, v in job.items() if k not in {"source", "output_dir"}})
+    return _public_job(job)
 
 
 @app.get("/api/jobs/{job_id}/stems/{stem_name}")
@@ -224,25 +282,49 @@ def _run_job(job_id: str) -> None:
     if not job:
         return
     job["status"] = JobStatus.processing
-    job["message"] = "Loading separation model…"
-    job["progress"] = 0.05
+    job["error"] = None
+
     try:
+        # YouTube jobs download audio first
+        if job.get("source_type") == "youtube" and not job.get("source"):
+            job["message"] = "Downloading from YouTube…"
+            job["progress"] = 0.03
+            upload_dir = Path(job["upload_dir"])
+            audio_path, title = download_youtube_audio(
+                url=job["youtube_url"],
+                output_dir=upload_dir,
+                on_progress=lambda p, m: _progress_callback(job_id, p, m),
+            )
+            job["source"] = str(audio_path)
+            job["filename"] = _safe_stem(title)
+
+        if not job.get("source"):
+            raise SeparationError("No audio source available for this job")
+
+        job["message"] = "Loading separation model…"
+        job["progress"] = max(float(job.get("progress") or 0), 0.35)
+
         stem_paths = separate_stems(
             source=Path(job["source"]),
             output_dir=Path(job["output_dir"]),
             mode=job["mode"] or "two_stems",
-            on_progress=lambda p, m: _progress_callback(job_id, p, m),
+            on_progress=lambda p, m: _progress_callback(
+                job_id,
+                # Keep YouTube download progress in the first third
+                0.35 + 0.65 * p if job.get("source_type") == "youtube" else p,
+                m,
+            ),
         )
-        job["stems"] = [
-            {"name": p.stem, "label": _stem_label(p.stem), "url": f"/api/jobs/{job_id}/stems/{p.stem}"}
-            for p in stem_paths
-        ]
-        # Prefer canonical order
+        _ = stem_paths
         job["stems"] = [s.model_dump() for s in _stems_from_dir(job_id, Path(job["output_dir"]))]
         job["status"] = JobStatus.ready
         job["progress"] = 1.0
         job["message"] = "Ready to practice"
         job["error"] = None
+    except YoutubeError as exc:
+        job["status"] = JobStatus.error
+        job["error"] = str(exc)
+        job["message"] = "YouTube download failed"
     except SeparationError as exc:
         job["status"] = JobStatus.error
         job["error"] = str(exc)
