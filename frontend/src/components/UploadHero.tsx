@@ -51,8 +51,8 @@ export function UploadHero({ mode, onModeChange, onUpload, onYoutube, busy }: Pr
           <em>Splits</em>
         </h1>
         <p>
-          Paste a YouTube link or drop a song, pull out the voice you need, and practice with a
-          mixer built for learning — solo vocals, karaoke backing, or a full stem mix.
+          Drop in a song or paste a YouTube link, then pull apart the harmony parts you need to
+          learn — solo your line, mute the lead, or practice against the instrumental.
         </p>
       </div>
 
@@ -95,10 +95,10 @@ export function UploadHero({ mode, onModeChange, onUpload, onYoutube, busy }: Pr
               autoComplete="off"
             />
             <p className="youtube-hint">
-              Works with YouTube and YouTube Music (clips up to 15 minutes). Audio is split into
-              vocals and instruments — not separate harmony singers. If YouTube blocks the
-              download on your server, set <code>VOCAL_SPLITS_YT_COOKIES</code> to a cookies.txt
-              export.
+              Works with YouTube and YouTube Music (clips up to 15 minutes). Choose{" "}
+              <strong>Harmony parts</strong> to split stacked singers into lead / soprano / alto /
+              tenor / bass. Results vary by mix — a cappella and clear stacks work best. If YouTube
+              blocks the download on your server, set <code>VOCAL_SPLITS_YT_COOKIES</code>.
             </p>
           </div>
         ) : (
@@ -130,12 +130,21 @@ export function UploadHero({ mode, onModeChange, onUpload, onYoutube, busy }: Pr
         <div className="mode-row" role="radiogroup" aria-label="Separation mode">
           <button
             type="button"
+            className={`mode-chip${mode === 'harmony_parts' ? ' active' : ''}`}
+            onClick={() => onModeChange('harmony_parts')}
+            aria-pressed={mode === 'harmony_parts'}
+          >
+            Harmony parts
+            <small>Lead, soprano, alto, tenor, bass</small>
+          </button>
+          <button
+            type="button"
             className={`mode-chip${mode === 'two_stems' ? ' active' : ''}`}
             onClick={() => onModeChange('two_stems')}
             aria-pressed={mode === 'two_stems'}
           >
             Vocals + instrumental
-            <small>Best for learning a vocal line</small>
+            <small>One vocal track vs the band</small>
           </button>
           <button
             type="button"
@@ -143,7 +152,7 @@ export function UploadHero({ mode, onModeChange, onUpload, onYoutube, busy }: Pr
             onClick={() => onModeChange('four_stems')}
             aria-pressed={mode === 'four_stems'}
           >
-            Four stems
+            Band stems
             <small>Vocals, drums, bass, other</small>
           </button>
         </div>

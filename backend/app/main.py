@@ -70,8 +70,8 @@ class JobResponse(BaseModel):
 class YoutubeJobRequest(BaseModel):
     url: str = Field(..., min_length=8, max_length=500)
     mode: str = Field(
-        default="two_stems",
-        description="two_stems (vocals + instrumental) or four_stems (vocals/drums/bass/other)",
+        default="harmony_parts",
+        description="two_stems, four_stems, or harmony_parts (lead/SATB)",
     )
 
 
@@ -81,8 +81,11 @@ def _safe_stem(name: str) -> str:
 
 
 def _validate_mode(mode: str) -> str:
-    if mode not in {"two_stems", "four_stems"}:
-        raise HTTPException(status_code=400, detail="mode must be two_stems or four_stems")
+    if mode not in {"two_stems", "four_stems", "harmony_parts"}:
+        raise HTTPException(
+            status_code=400,
+            detail="mode must be two_stems, four_stems, or harmony_parts",
+        )
     return mode
 
 
@@ -247,12 +250,30 @@ def _stem_label(name: str) -> str:
         "other": "Other",
         "guitar": "Guitar",
         "piano": "Piano",
+        "lead_vocal": "Lead",
+        "soprano": "Soprano",
+        "alto": "Alto",
+        "tenor": "Tenor",
+        "vocal_percussion": "Vocal perc",
     }
     return labels.get(name, name.replace("_", " ").title())
 
 
 def _stems_from_dir(job_id: str, directory: Path) -> list[StemInfo]:
-    order = ["vocals", "no_vocals", "drums", "bass", "other", "guitar", "piano"]
+    order = [
+        "lead_vocal",
+        "soprano",
+        "alto",
+        "tenor",
+        "bass",
+        "vocal_percussion",
+        "vocals",
+        "no_vocals",
+        "drums",
+        "other",
+        "guitar",
+        "piano",
+    ]
     found = {p.stem: p for p in directory.glob("*.wav")}
     ordered: list[StemInfo] = []
     for name in order:
@@ -301,8 +322,12 @@ def _run_job(job_id: str) -> None:
         if not job.get("source"):
             raise SeparationError("No audio source available for this job")
 
-        job["message"] = "Loading separation model…"
-        job["progress"] = max(float(job.get("progress") or 0), 0.35)
+        if job.get("mode") == "harmony_parts":
+            job["message"] = "Isolating vocals, then splitting harmony parts…"
+            job["progress"] = max(float(job.get("progress") or 0), 0.02)
+        else:
+            job["message"] = "Loading separation model…"
+            job["progress"] = max(float(job.get("progress") or 0), 0.35)
 
         stem_paths = separate_stems(
             source=Path(job["source"]),

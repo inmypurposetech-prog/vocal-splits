@@ -15,7 +15,7 @@ type Phase = 'upload' | 'processing' | 'studio'
 
 export default function App() {
   const [phase, setPhase] = useState<Phase>('upload')
-  const [mode, setMode] = useState<SeparationMode>('two_stems')
+  const [mode, setMode] = useState<SeparationMode>('harmony_parts')
   const [job, setJob] = useState<Job | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)

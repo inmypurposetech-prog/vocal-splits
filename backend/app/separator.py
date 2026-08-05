@@ -1,4 +1,4 @@
-"""Demucs-based stem separation."""
+"""Demucs-based stem separation (and harmony-part pipeline)."""
 
 from __future__ import annotations
 
@@ -21,12 +21,16 @@ def separate_stems(
     mode: str = "two_stems",
     on_progress: ProgressCallback | None = None,
 ) -> list[Path]:
-    """Separate an audio file into stems using Demucs.
+    """Separate an audio file into stems.
 
     mode:
       - two_stems: vocals + instrumental (no_vocals)
       - four_stems: vocals, drums, bass, other
+      - harmony_parts: isolate vocals, then split into lead / SATB / VP
     """
+    if mode == "harmony_parts":
+        return _separate_harmony_pipeline(source, output_dir, on_progress)
+
     if not source.exists():
         raise SeparationError(f"Source file not found: {source}")
 
@@ -105,4 +109,57 @@ def separate_stems(
             written.append(path)
 
     report(1.0, "Done")
+    return written
+
+
+def _separate_harmony_pipeline(
+    source: Path,
+    output_dir: Path,
+    on_progress: ProgressCallback | None = None,
+) -> list[Path]:
+    """Demucs vocals first, then JaCappella X-UMX harmony split."""
+    from .harmony import HarmonyError, separate_harmony_parts
+
+    def report(progress: float, message: str) -> None:
+        if on_progress:
+            on_progress(progress, message)
+
+    report(0.02, "Isolating vocals from the mix…")
+
+    def demucs_progress(p: float, m: str) -> None:
+        report(0.05 + 0.4 * p, m)
+
+    two_stem_paths = separate_stems(
+        source=source,
+        output_dir=output_dir,
+        mode="two_stems",
+        on_progress=demucs_progress,
+    )
+
+    vocals_path = next((p for p in two_stem_paths if p.stem == "vocals"), None)
+    instr_path = next((p for p in two_stem_paths if p.stem == "no_vocals"), None)
+    if vocals_path is None:
+        raise SeparationError("Could not isolate vocals for harmony split")
+
+    def harmony_progress(p: float, m: str) -> None:
+        report(0.45 + 0.55 * p, m)
+
+    try:
+        harmony_paths = separate_harmony_parts(
+            source=vocals_path,
+            output_dir=output_dir,
+            on_progress=harmony_progress,
+        )
+    except HarmonyError as exc:
+        raise SeparationError(str(exc)) from exc
+
+    # Parts replace the combined vocals stem; keep instrumental for context.
+    if vocals_path.exists():
+        vocals_path.unlink()
+
+    written = list(harmony_paths)
+    if instr_path and instr_path.exists():
+        written.append(instr_path)
+
+    report(1.0, "Harmony parts ready")
     return written

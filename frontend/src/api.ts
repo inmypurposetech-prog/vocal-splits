@@ -6,7 +6,7 @@ export type StemInfo = {
   url: string
 }
 
-export type SeparationMode = 'two_stems' | 'four_stems'
+export type SeparationMode = 'two_stems' | 'four_stems' | 'harmony_parts'
 
 export type Job = {
   id: string

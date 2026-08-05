@@ -43,7 +43,7 @@ export function PracticeStudio({ title, stems, mode }: Props) {
   const [loopOn, setLoopOn] = useState(false)
   const [ready, setReady] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
-  const [preset, setPreset] = useState<'custom' | 'vocals' | 'karaoke' | 'full'>('full')
+  const [preset, setPreset] = useState<'custom' | string>('full')
 
   const waveRef = useRef<HTMLDivElement>(null)
   const wsRef = useRef<WaveSurfer | null>(null)
@@ -67,9 +67,15 @@ export function PracticeStudio({ title, stems, mode }: Props) {
   loopOnRef.current = loopOn
 
   const waveUrl = useMemo(() => {
-    const vocals = stems.find((s) => s.name === 'vocals')
-    return (vocals ?? stems[0])?.url
+    const preferred = ['lead_vocal', 'soprano', 'vocals', 'alto', 'tenor', 'bass']
+    for (const name of preferred) {
+      const hit = stems.find((s) => s.name === name)
+      if (hit) return hit.url
+    }
+    return stems[0]?.url
   }, [stems])
+
+  const isHarmony = mode === 'harmony_parts'
 
   // Load audio buffers + waveform
   useEffect(() => {
@@ -291,20 +297,38 @@ export function PracticeStudio({ title, stems, mode }: Props) {
     setStemStates((prev) => prev.map((s) => (s.name === name ? { ...s, ...patch } : s)))
   }
 
-  const applyPreset = (name: 'vocals' | 'karaoke' | 'full') => {
+  const applyPreset = (name: string) => {
     setPreset(name)
+    const harmonyParts = new Set([
+      'lead_vocal',
+      'soprano',
+      'alto',
+      'tenor',
+      'bass',
+      'vocal_percussion',
+    ])
+
     setStemStates((prev) =>
       prev.map((s) => {
         if (name === 'full') {
           return { ...s, muted: false, solo: false, volume: 1 }
         }
+        if (name === 'karaoke') {
+          const isVoice = s.name === 'vocals' || harmonyParts.has(s.name)
+          return { ...s, muted: isVoice, solo: false, volume: isVoice ? 0 : 1 }
+        }
+        if (name === 'harmonies') {
+          // All harmony parts, no instrumental / percussion
+          const keep = ['soprano', 'alto', 'tenor', 'bass', 'lead_vocal'].includes(s.name)
+          return { ...s, muted: !keep, solo: false, volume: keep ? 1 : 0 }
+        }
         if (name === 'vocals') {
           const isVocals = s.name === 'vocals'
           return { ...s, muted: !isVocals, solo: isVocals, volume: 1 }
         }
-        // karaoke — mute vocals
-        const isVocals = s.name === 'vocals'
-        return { ...s, muted: isVocals, solo: false, volume: isVocals ? 0 : 1 }
+        // Solo a specific part (lead_vocal, soprano, …)
+        const match = s.name === name
+        return { ...s, muted: !match, solo: match, volume: match ? 1 : 0 }
       }),
     )
   }
@@ -315,33 +339,81 @@ export function PracticeStudio({ title, stems, mode }: Props) {
         <div>
           <h2>{title}</h2>
           <p>
-            {mode === 'two_stems'
-              ? 'Focus on the vocal line, or flip to karaoke backing.'
-              : 'Solo any stem and dial in the mix you need to learn.'}
+            {isHarmony
+              ? 'Solo the part you are learning — lead, soprano, alto, tenor, or bass.'
+              : mode === 'two_stems'
+                ? 'Focus on the vocal line, or flip to karaoke backing.'
+                : 'Solo any stem and dial in the mix you need to learn.'}
           </p>
         </div>
         <div className="preset-row">
-          <button
-            type="button"
-            className={`preset-btn${preset === 'vocals' ? ' active' : ''}`}
-            onClick={() => applyPreset('vocals')}
-          >
-            Vocals only
-          </button>
-          <button
-            type="button"
-            className={`preset-btn${preset === 'karaoke' ? ' active' : ''}`}
-            onClick={() => applyPreset('karaoke')}
-          >
-            Karaoke
-          </button>
-          <button
-            type="button"
-            className={`preset-btn${preset === 'full' ? ' active' : ''}`}
-            onClick={() => applyPreset('full')}
-          >
-            Full mix
-          </button>
+          {isHarmony ? (
+            <>
+              {(['lead_vocal', 'soprano', 'alto', 'tenor', 'bass'] as const).map((part) => {
+                const label =
+                  part === 'lead_vocal'
+                    ? 'Lead'
+                    : part.charAt(0).toUpperCase() + part.slice(1)
+                const available = stemStates.some((s) => s.name === part)
+                if (!available) return null
+                return (
+                  <button
+                    key={part}
+                    type="button"
+                    className={`preset-btn${preset === part ? ' active' : ''}`}
+                    onClick={() => applyPreset(part)}
+                  >
+                    {label}
+                  </button>
+                )
+              })}
+              <button
+                type="button"
+                className={`preset-btn${preset === 'harmonies' ? ' active' : ''}`}
+                onClick={() => applyPreset('harmonies')}
+              >
+                All parts
+              </button>
+              <button
+                type="button"
+                className={`preset-btn${preset === 'karaoke' ? ' active' : ''}`}
+                onClick={() => applyPreset('karaoke')}
+              >
+                Instrumental
+              </button>
+              <button
+                type="button"
+                className={`preset-btn${preset === 'full' ? ' active' : ''}`}
+                onClick={() => applyPreset('full')}
+              >
+                Full mix
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                className={`preset-btn${preset === 'vocals' ? ' active' : ''}`}
+                onClick={() => applyPreset('vocals')}
+              >
+                Vocals only
+              </button>
+              <button
+                type="button"
+                className={`preset-btn${preset === 'karaoke' ? ' active' : ''}`}
+                onClick={() => applyPreset('karaoke')}
+              >
+                Karaoke
+              </button>
+              <button
+                type="button"
+                className={`preset-btn${preset === 'full' ? ' active' : ''}`}
+                onClick={() => applyPreset('full')}
+              >
+                Full mix
+              </button>
+            </>
+          )}
         </div>
       </div>
 
