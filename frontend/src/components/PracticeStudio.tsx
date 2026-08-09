@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import WaveSurfer from 'wavesurfer.js'
-import type { SeparationMode, StemInfo } from '../api'
+import { getToken, type SeparationMode, type StemInfo } from '../api'
 import { stemColor } from '../stemColors'
 
 type Props = {
@@ -16,6 +16,11 @@ type StemState = {
   volume: number
   muted: boolean
   solo: boolean
+}
+
+function authHeaders(): HeadersInit {
+  const token = getToken()
+  return token ? { Authorization: `Bearer ${token}` } : {}
 }
 
 function formatTime(seconds: number): string {
@@ -74,6 +79,7 @@ export function PracticeStudio({ title, stems, mode }: Props) {
   // Load audio buffers + waveform
   useEffect(() => {
     let cancelled = false
+    let waveObjectUrl: string | null = null
     const ctx = new AudioContext()
     ctxRef.current = ctx
     const master = ctx.createGain()
@@ -84,15 +90,15 @@ export function PracticeStudio({ title, stems, mode }: Props) {
       try {
         const entries = await Promise.all(
           stems.map(async (stem) => {
-            const res = await fetch(stem.url)
+            const res = await fetch(stem.url, { headers: authHeaders() })
             if (!res.ok) throw new Error(`Failed to load ${stem.label}`)
             const raw = await res.arrayBuffer()
             const buffer = await ctx.decodeAudioData(raw.slice(0))
-            return [stem.name, buffer] as const
+            return [stem.name, buffer, raw] as const
           }),
         )
         if (cancelled) return
-        buffersRef.current = new Map(entries)
+        buffersRef.current = new Map(entries.map(([name, buffer]) => [name, buffer]))
         const maxDur = Math.max(...entries.map(([, b]) => b.duration))
         durationRef.current = maxDur
         setDuration(maxDur)
@@ -104,6 +110,9 @@ export function PracticeStudio({ title, stems, mode }: Props) {
         }
 
         if (waveRef.current && waveUrl) {
+          const preferredName = (stems.find((s) => s.name === 'vocals') ?? stems[0])?.name
+          const waveStem = entries.find(([name]) => name === preferredName) ?? entries[0]
+          waveObjectUrl = URL.createObjectURL(new Blob([waveStem[2]], { type: 'audio/wav' }))
           const ws = WaveSurfer.create({
             container: waveRef.current,
             height: 96,
@@ -113,7 +122,7 @@ export function PracticeStudio({ title, stems, mode }: Props) {
             barWidth: 2,
             barGap: 2,
             barRadius: 2,
-            url: waveUrl,
+            url: waveObjectUrl,
             interact: true,
             dragToSeek: true,
           })
@@ -144,6 +153,7 @@ export function PracticeStudio({ title, stems, mode }: Props) {
       if (rafRef.current != null) cancelAnimationFrame(rafRef.current)
       wsRef.current?.destroy()
       wsRef.current = null
+      if (waveObjectUrl) URL.revokeObjectURL(waveObjectUrl)
       void ctx.close()
       ctxRef.current = null
       buffersRef.current.clear()
@@ -432,14 +442,26 @@ export function PracticeStudio({ title, stems, mode }: Props) {
 
       <div className="download-row">
         {stems.map((stem) => (
-          <a
+          <button
             key={stem.name}
+            type="button"
             className="download-chip"
-            href={stem.url}
-            download={`${stem.name}.wav`}
+            onClick={() => {
+              void (async () => {
+                const res = await fetch(stem.url, { headers: authHeaders() })
+                if (!res.ok) return
+                const blob = await res.blob()
+                const href = URL.createObjectURL(blob)
+                const a = document.createElement('a')
+                a.href = href
+                a.download = `${stem.name}.wav`
+                a.click()
+                URL.revokeObjectURL(href)
+              })()
+            }}
           >
             Download {stem.label}
-          </a>
+          </button>
         ))}
       </div>
     </section>

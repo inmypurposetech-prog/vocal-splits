@@ -11,6 +11,7 @@ Upload a track, let [Demucs](https://github.com/facebookresearch/demucs) separat
 - Solo / mute / volume per stem
 - Playback speed control and loop
 - Download each stem as WAV
+- **Accounts & playlists** — sign in to keep separated songs and reopen them later
 
 ## Quick start
 
@@ -47,6 +48,18 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000
 
 The API serves the built frontend from `frontend/dist` when it exists.
 
+## Accounts & playlists
+
+Create an account from **Sign in** in the header. While signed in:
+
+1. Every successful split is saved to your default **My Songs** playlist.
+2. You can create additional playlists and reopen any saved song into the practice studio.
+3. Removing a song from your library deletes its stems from the server.
+
+Sessions last 30 days (token stored in the browser). User data lives in `data/vocal_splits.db` (SQLite).
+
+Guests can still split and practice; those sessions are ephemeral unless you sign in.
+
 ## How it works
 
 1. You upload an audio file (MP3, WAV, FLAC, M4A, …).
@@ -59,10 +72,22 @@ First separation downloads the Demucs model weights (~80 MB). CPU separation of 
 
 | Method | Path | Description |
 |--------|------|-------------|
+| `POST` | `/api/auth/register` | Create account |
+| `POST` | `/api/auth/login` | Sign in |
+| `POST` | `/api/auth/logout` | Sign out |
+| `GET` | `/api/auth/me` | Current user |
+| `GET` | `/api/playlists` | List playlists |
+| `POST` | `/api/playlists` | Create playlist |
+| `GET` | `/api/playlists/{id}` | Playlist + songs |
+| `DELETE` | `/api/playlists/{id}` | Delete playlist |
+| `GET` | `/api/library/songs` | All saved songs |
+| `DELETE` | `/api/library/songs/{id}` | Remove saved song + stems |
 | `POST` | `/api/jobs?mode=two_stems\|four_stems` | Upload audio, start separation |
 | `GET` | `/api/jobs/{id}` | Job status / stem list |
 | `GET` | `/api/jobs/{id}/stems/{name}` | Download a stem WAV |
-| `DELETE` | `/api/jobs/{id}` | Remove upload + stems |
+| `DELETE` | `/api/jobs/{id}` | Remove ephemeral upload + stems |
+
+Authenticated requests send `Authorization: Bearer <token>`.
 
 ## Note on “voices”
 
