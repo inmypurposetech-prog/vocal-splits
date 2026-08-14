@@ -1,0 +1,26 @@
+{
+  "name": "Vocal Splits",
+  "install": "sudo apt-get update -qq && sudo apt-get install -y -qq python3.12-venv ffmpeg libsndfile1 && npm --prefix frontend ci && python3 -m venv backend/.venv && backend/.venv/bin/pip install --upgrade pip && backend/.venv/bin/pip install torch torchaudio --index-url https://download.pytorch.org/whl/cpu && backend/.venv/bin/pip install -r backend/requirements.txt",
+  "terminals": [
+    {
+      "name": "backend",
+      "command": "npm run backend",
+      "description": "FastAPI + Demucs backend (http://localhost:8000). Reuses backend/.venv created by install."
+    },
+    {
+      "name": "frontend",
+      "command": "npm run dev",
+      "description": "Vite dev server (http://localhost:5173); proxies /api to the backend on :8000."
+    }
+  ],
+  "ports": [
+    {
+      "name": "web",
+      "port": 5173
+    },
+    {
+      "name": "api",
+      "port": 8000
+    }
+  ]
+}
