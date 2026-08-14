@@ -87,6 +87,29 @@ a {
   margin-bottom: 2rem;
 }
 
+.top-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.user-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  color: var(--cream-dim);
+  font-size: 0.92rem;
+}
+
+.user-chip span {
+  max-width: 10rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .brand-mark {
   display: inline-flex;
   align-items: center;
@@ -558,4 +581,221 @@ a {
     min-height: auto;
     padding-top: 2rem;
   }
+
+  .playlist-songs li {
+    grid-template-columns: 1fr;
+  }
+
+  .auth-panel {
+    padding: 1.25rem;
+  }
+}
+
+/* Auth */
+.auth-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgba(4, 10, 9, 0.72);
+  backdrop-filter: blur(8px);
+  animation: rise 220ms ease both;
+}
+
+.auth-panel {
+  width: min(420px, 100%);
+  padding: 1.6rem 1.5rem 1.35rem;
+  border-radius: 1.25rem;
+  border: 1px solid rgba(143, 191, 176, 0.22);
+  background:
+    linear-gradient(180deg, rgba(20, 53, 45, 0.95), rgba(8, 20, 18, 0.96));
+  box-shadow: 0 30px 80px -40px rgba(0, 0, 0, 0.9);
+}
+
+.auth-panel-head h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.7rem;
+  letter-spacing: -0.03em;
+}
+
+.auth-panel-head p {
+  margin: 0.45rem 0 0;
+  color: var(--cream-dim);
+  line-height: 1.45;
+}
+
+.auth-form {
+  display: grid;
+  gap: 0.85rem;
+  margin-top: 1.25rem;
+}
+
+.auth-form label {
+  display: grid;
+  gap: 0.35rem;
+  color: var(--cream-dim);
+  font-size: 0.9rem;
+}
+
+.auth-form input,
+.playlist-create input {
+  border: 1px solid rgba(243, 239, 230, 0.16);
+  background: rgba(4, 12, 10, 0.55);
+  color: var(--cream);
+  border-radius: 0.75rem;
+  padding: 0.7rem 0.85rem;
+  outline: none;
+}
+
+.auth-form input:focus,
+.playlist-create input:focus {
+  border-color: rgba(233, 163, 25, 0.65);
+}
+
+.auth-error {
+  color: #ffd4cb;
+  background: rgba(224, 112, 88, 0.12);
+  border-radius: 0.55rem;
+  padding: 0.55rem 0.7rem;
+  font-size: 0.9rem;
+}
+
+.auth-switch {
+  margin-top: 1rem;
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: var(--mint);
+  padding: 0.35rem;
+}
+
+.guest-hint {
+  margin: 0.5rem 0 0;
+  color: var(--cream-dim);
+  text-align: center;
+  animation: rise 700ms ease both;
+}
+
+/* Playlists */
+.playlist-shelf {
+  margin-top: 2.5rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid rgba(143, 191, 176, 0.14);
+  animation: rise 800ms ease both;
+}
+
+.playlist-shelf-head h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.5rem, 3vw, 2rem);
+  letter-spacing: -0.03em;
+}
+
+.playlist-shelf-head p {
+  margin: 0.35rem 0 0;
+  color: var(--cream-dim);
+}
+
+.playlist-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 1.1rem;
+}
+
+.playlist-tab {
+  border: 1px solid rgba(243, 239, 230, 0.14);
+  background: rgba(12, 31, 26, 0.65);
+  color: var(--cream-dim);
+  border-radius: 999px;
+  padding: 0.45rem 0.85rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.playlist-tab.active {
+  border-color: rgba(233, 163, 25, 0.65);
+  background: rgba(233, 163, 25, 0.12);
+  color: var(--cream);
+}
+
+.playlist-tab small {
+  opacity: 0.7;
+  font-variant-numeric: tabular-nums;
+}
+
+.playlist-create {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  margin-top: 0.9rem;
+}
+
+.playlist-create input {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.danger-ghost {
+  color: #ffd4cb;
+  border-color: rgba(224, 112, 88, 0.35);
+}
+
+.danger-ghost:hover {
+  border-color: rgba(224, 112, 88, 0.7);
+  background: rgba(224, 112, 88, 0.12);
+  color: #ffe1da;
+}
+
+.playlist-empty {
+  margin: 1.25rem 0 0;
+  color: var(--cream-dim);
+}
+
+.playlist-songs {
+  list-style: none;
+  margin: 1.1rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.65rem;
+}
+
+.playlist-songs li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.65rem;
+  align-items: center;
+}
+
+.playlist-song {
+  text-align: left;
+  border: 1px solid rgba(143, 191, 176, 0.16);
+  background: linear-gradient(180deg, rgba(20, 53, 45, 0.55), rgba(8, 20, 18, 0.45));
+  color: inherit;
+  border-radius: 1rem;
+  padding: 0.9rem 1rem;
+  transition: border-color 160ms ease, transform 160ms ease;
+}
+
+.playlist-song:hover {
+  border-color: rgba(233, 163, 25, 0.55);
+  transform: translateY(-1px);
+}
+
+.playlist-song-title {
+  display: block;
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.playlist-song-meta {
+  display: block;
+  margin-top: 0.2rem;
+  color: var(--cream-dim);
+  font-size: 0.88rem;
 }

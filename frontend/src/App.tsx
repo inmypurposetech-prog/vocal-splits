@@ -1,11 +1,28 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   createJob,
+  createPlaylist,
   deleteJob,
+  deletePlaylist,
+  fetchMe,
   getJob,
+  getPlaylist,
+  getToken,
+  listPlaylists,
+  login,
+  logout,
+  register,
+  removeLibrarySong,
+  setToken,
   type Job,
+  type Playlist,
+  type PlaylistDetail,
   type SeparationMode,
+  type Song,
+  type User,
 } from './api'
+import { AuthPanel } from './components/AuthPanel'
+import { PlaylistShelf } from './components/PlaylistShelf'
 import { PracticeStudio } from './components/PracticeStudio'
 import { ProcessingView } from './components/ProcessingView'
 import { UploadHero } from './components/UploadHero'
@@ -18,6 +35,12 @@ export default function App() {
   const [job, setJob] = useState<Job | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [user, setUser] = useState<User | null>(null)
+  const [authOpen, setAuthOpen] = useState(false)
+  const [authReady, setAuthReady] = useState(false)
+  const [playlists, setPlaylists] = useState<Playlist[]>([])
+  const [activePlaylist, setActivePlaylist] = useState<PlaylistDetail | null>(null)
+  const [libraryLoading, setLibraryLoading] = useState(false)
   const pollRef = useRef<number | null>(null)
 
   const stopPolling = useCallback(() => {
@@ -29,6 +52,59 @@ export default function App() {
 
   useEffect(() => () => stopPolling(), [stopPolling])
 
+  const refreshLibrary = useCallback(async (preferredPlaylistId?: string) => {
+    if (!getToken()) {
+      setPlaylists([])
+      setActivePlaylist(null)
+      return
+    }
+    setLibraryLoading(true)
+    try {
+      const lists = await listPlaylists()
+      setPlaylists(lists)
+      const targetId =
+        preferredPlaylistId ??
+        activePlaylist?.id ??
+        lists[0]?.id
+      if (targetId && lists.some((p) => p.id === targetId)) {
+        const detail = await getPlaylist(targetId)
+        setActivePlaylist(detail)
+      } else if (lists[0]) {
+        const detail = await getPlaylist(lists[0].id)
+        setActivePlaylist(detail)
+      } else {
+        setActivePlaylist(null)
+      }
+    } catch {
+      setPlaylists([])
+      setActivePlaylist(null)
+    } finally {
+      setLibraryLoading(false)
+    }
+  }, [activePlaylist?.id])
+
+  useEffect(() => {
+    const boot = async () => {
+      const token = getToken()
+      if (!token) {
+        setAuthReady(true)
+        return
+      }
+      try {
+        const me = await fetchMe()
+        setUser(me)
+        await refreshLibrary()
+      } catch {
+        setToken(null)
+        setUser(null)
+      } finally {
+        setAuthReady(true)
+      }
+    }
+    void boot()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   const startPolling = useCallback(
     (jobId: string) => {
       stopPolling()
@@ -39,10 +115,12 @@ export default function App() {
           if (next.status === 'ready') {
             stopPolling()
             setPhase('studio')
+            if (user) void refreshLibrary()
           } else if (next.status === 'error') {
             stopPolling()
             setError(next.error ?? 'Separation failed')
             setPhase('upload')
+            if (user) void refreshLibrary()
           }
         } catch (err) {
           stopPolling()
@@ -51,7 +129,7 @@ export default function App() {
         }
       }, 900)
     },
-    [stopPolling],
+    [stopPolling, user, refreshLibrary],
   )
 
   const onUpload = async (file: File) => {
@@ -62,6 +140,7 @@ export default function App() {
       setJob(created)
       setPhase('processing')
       startPolling(created.id)
+      if (user) void refreshLibrary()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Upload failed')
     } finally {
@@ -71,12 +150,94 @@ export default function App() {
 
   const onReset = async () => {
     stopPolling()
-    if (job?.id) {
+    // Keep saved library songs; only wipe ephemeral guest jobs
+    if (job?.id && !job.saved && !user) {
       void deleteJob(job.id)
     }
     setJob(null)
     setError(null)
     setPhase('upload')
+  }
+
+  const onAuthSubmit = async (
+    authMode: 'login' | 'register',
+    email: string,
+    password: string,
+    displayName: string,
+  ) => {
+    const result =
+      authMode === 'login'
+        ? await login(email, password)
+        : await register(email, password, displayName)
+    setToken(result.token)
+    setUser(result.user)
+    await refreshLibrary()
+  }
+
+  const onLogout = async () => {
+    try {
+      await logout()
+    } catch {
+      /* ignore */
+    }
+    setToken(null)
+    setUser(null)
+    setPlaylists([])
+    setActivePlaylist(null)
+    await onReset()
+  }
+
+  const onSelectPlaylist = useCallback(async (id: string) => {
+    setLibraryLoading(true)
+    try {
+      const detail = await getPlaylist(id)
+      setActivePlaylist(detail)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not load playlist')
+    } finally {
+      setLibraryLoading(false)
+    }
+  }, [])
+
+  const onCreatePlaylist = async (name: string) => {
+    const created = await createPlaylist(name)
+    await refreshLibrary(created.id)
+  }
+
+  const onDeletePlaylist = async (id: string) => {
+    await deletePlaylist(id)
+    await refreshLibrary()
+  }
+
+  const onOpenSong = async (song: Song) => {
+    setError(null)
+    setBusy(true)
+    try {
+      const loaded = await getJob(song.job_id)
+      setJob(loaded)
+      if (loaded.status === 'ready') {
+        setPhase('studio')
+      } else if (loaded.status === 'error') {
+        setError(loaded.error ?? 'This separation failed')
+        setPhase('upload')
+      } else {
+        setPhase('processing')
+        startPolling(loaded.id)
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not open song')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const onRemoveSong = async (song: Song) => {
+    await removeLibrarySong(song.id)
+    if (job?.id === song.job_id) {
+      setJob(null)
+      setPhase('upload')
+    }
+    await refreshLibrary(activePlaylist?.id)
   }
 
   const title = useMemo(() => {
@@ -91,22 +252,56 @@ export default function App() {
           <BrandIcon />
           <span>Vocal Splits</span>
         </a>
-        {phase !== 'upload' && (
-          <button type="button" className="ghost-btn" onClick={() => void onReset()}>
-            New song
-          </button>
-        )}
+        <div className="top-actions">
+          {phase !== 'upload' && (
+            <button type="button" className="ghost-btn" onClick={() => void onReset()}>
+              New song
+            </button>
+          )}
+          {authReady && (
+            user ? (
+              <div className="user-chip">
+                <span>{user.display_name}</span>
+                <button type="button" className="ghost-btn" onClick={() => void onLogout()}>
+                  Sign out
+                </button>
+              </div>
+            ) : (
+              <button type="button" className="ghost-btn" onClick={() => setAuthOpen(true)}>
+                Sign in
+              </button>
+            )
+          )}
+        </div>
       </header>
 
       {error && <div className="error-banner" role="alert">{error}</div>}
 
       {phase === 'upload' && (
-        <UploadHero
-          mode={mode}
-          onModeChange={setMode}
-          onUpload={onUpload}
-          busy={busy}
-        />
+        <>
+          <UploadHero
+            mode={mode}
+            onModeChange={setMode}
+            onUpload={onUpload}
+            busy={busy}
+          />
+          {user ? (
+            <PlaylistShelf
+              playlists={playlists}
+              activePlaylist={activePlaylist}
+              loading={libraryLoading}
+              onSelectPlaylist={(id) => void onSelectPlaylist(id)}
+              onCreatePlaylist={onCreatePlaylist}
+              onDeletePlaylist={onDeletePlaylist}
+              onOpenSong={(song) => void onOpenSong(song)}
+              onRemoveSong={onRemoveSong}
+            />
+          ) : (
+            <p className="guest-hint">
+              Sign in to keep separated songs in playlists you can reopen later.
+            </p>
+          )}
+        </>
       )}
 
       {phase === 'processing' && job && <ProcessingView job={job} />}
@@ -118,6 +313,12 @@ export default function App() {
           mode={job.mode ?? mode}
         />
       )}
+
+      <AuthPanel
+        open={authOpen}
+        onClose={() => setAuthOpen(false)}
+        onSubmit={onAuthSubmit}
+      />
     </div>
   )
 }

@@ -5,8 +5,6 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Callable
 
-import torch
-
 
 class SeparationError(Exception):
     """Raised when stem separation fails."""
@@ -27,6 +25,14 @@ def separate_stems(
       - two_stems: vocals + instrumental (no_vocals)
       - four_stems: vocals, drums, bass, other
     """
+    try:
+        import torch
+        from demucs.separate import Separator, save_audio
+    except ImportError as exc:
+        raise SeparationError(
+            "Demucs/PyTorch is not installed. Run: pip install -r backend/requirements.txt"
+        ) from exc
+
     if not source.exists():
         raise SeparationError(f"Source file not found: {source}")
 
@@ -35,13 +41,6 @@ def separate_stems(
             on_progress(progress, message)
 
     report(0.08, "Loading Demucs model…")
-
-    try:
-        from demucs.separate import Separator, save_audio
-    except ImportError as exc:
-        raise SeparationError(
-            "Demucs is not installed. Run: pip install -r backend/requirements.txt"
-        ) from exc
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
 
