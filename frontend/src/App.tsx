@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   createJob,
+  createYoutubeJob,
   deleteJob,
   getJob,
   type Job,
@@ -69,6 +70,21 @@ export default function App() {
     }
   }
 
+  const onYoutube = async (url: string) => {
+    setError(null)
+    setBusy(true)
+    try {
+      const created = await createYoutubeJob(url, mode)
+      setJob(created)
+      setPhase('processing')
+      startPolling(created.id)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'YouTube request failed')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const onReset = async () => {
     stopPolling()
     if (job?.id) {
@@ -105,6 +121,7 @@ export default function App() {
           mode={mode}
           onModeChange={setMode}
           onUpload={onUpload}
+          onYoutube={onYoutube}
           busy={busy}
         />
       )}

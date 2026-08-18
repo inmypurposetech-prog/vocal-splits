@@ -1,29 +1,45 @@
-import { useRef, useState, type DragEvent } from 'react'
+import { useRef, useState, type DragEvent, type FormEvent } from 'react'
 import type { SeparationMode } from '../api'
+
+type SourceTab = 'file' | 'youtube'
 
 type Props = {
   mode: SeparationMode
   onModeChange: (mode: SeparationMode) => void
   onUpload: (file: File) => void
+  onYoutube: (url: string) => void
   busy: boolean
 }
 
 const ACCEPT = '.mp3,.wav,.flac,.m4a,.ogg,.aac,.wma,audio/*'
 
-export function UploadHero({ mode, onModeChange, onUpload, busy }: Props) {
+export function UploadHero({ mode, onModeChange, onUpload, onYoutube, busy }: Props) {
   const inputRef = useRef<HTMLInputElement>(null)
+  const [tab, setTab] = useState<SourceTab>('youtube')
   const [dragover, setDragover] = useState(false)
   const [picked, setPicked] = useState<File | null>(null)
+  const [youtubeUrl, setYoutubeUrl] = useState('')
 
   const takeFile = (file: File | undefined | null) => {
     if (!file) return
     setPicked(file)
+    setTab('file')
   }
 
   const onDrop = (e: DragEvent) => {
     e.preventDefault()
     setDragover(false)
     takeFile(e.dataTransfer.files?.[0])
+  }
+
+  const canSubmit =
+    tab === 'file' ? Boolean(picked) : youtubeUrl.trim().length > 8
+
+  const submit = (e?: FormEvent) => {
+    e?.preventDefault()
+    if (busy || !canSubmit) return
+    if (tab === 'file' && picked) onUpload(picked)
+    if (tab === 'youtube') onYoutube(youtubeUrl.trim())
   }
 
   return (
@@ -35,35 +51,81 @@ export function UploadHero({ mode, onModeChange, onUpload, busy }: Props) {
           <em>Splits</em>
         </h1>
         <p>
-          Drop in a song, pull out the voice you need, and practice with a mixer built for
-          learning — solo vocals, karaoke backing, or a full stem mix.
+          Paste a YouTube link or drop a song, pull out the voice you need, and practice with a
+          mixer built for learning — solo vocals, karaoke backing, or a full stem mix.
         </p>
       </div>
 
-      <div className="upload-panel">
-        <div
-          className={`dropzone${dragover ? ' dragover' : ''}`}
-          onDragOver={(e) => {
-            e.preventDefault()
-            setDragover(true)
-          }}
-          onDragLeave={() => setDragover(false)}
-          onDrop={onDrop}
-        >
-          <input
-            ref={inputRef}
-            type="file"
-            accept={ACCEPT}
-            disabled={busy}
-            onChange={(e) => takeFile(e.target.files?.[0])}
-          />
-          <strong>{picked ? picked.name : 'Drop a song here'}</strong>
-          <span>
-            {picked
-              ? `${(picked.size / (1024 * 1024)).toFixed(1)} MB — ready to split`
-              : 'MP3, WAV, FLAC, M4A up to 80 MB'}
-          </span>
+      <form className="upload-panel" onSubmit={submit}>
+        <div className="source-tabs" role="tablist" aria-label="Song source">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'youtube'}
+            className={`source-tab${tab === 'youtube' ? ' active' : ''}`}
+            onClick={() => setTab('youtube')}
+          >
+            YouTube link
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'file'}
+            className={`source-tab${tab === 'file' ? ' active' : ''}`}
+            onClick={() => setTab('file')}
+          >
+            Upload file
+          </button>
         </div>
+
+        {tab === 'youtube' ? (
+          <div className="youtube-panel">
+            <label className="youtube-label" htmlFor="youtube-url">
+              YouTube URL
+            </label>
+            <input
+              id="youtube-url"
+              className="youtube-input"
+              type="url"
+              inputMode="url"
+              placeholder="https://www.youtube.com/watch?v=…"
+              value={youtubeUrl}
+              disabled={busy}
+              onChange={(e) => setYoutubeUrl(e.target.value)}
+              autoComplete="off"
+            />
+            <p className="youtube-hint">
+              Works with YouTube and YouTube Music (clips up to 15 minutes). Audio is split into
+              vocals and instruments — not separate harmony singers. If YouTube blocks the
+              download on your server, set <code>VOCAL_SPLITS_YT_COOKIES</code> to a cookies.txt
+              export.
+            </p>
+          </div>
+        ) : (
+          <div
+            className={`dropzone${dragover ? ' dragover' : ''}`}
+            onDragOver={(e) => {
+              e.preventDefault()
+              setDragover(true)
+            }}
+            onDragLeave={() => setDragover(false)}
+            onDrop={onDrop}
+          >
+            <input
+              ref={inputRef}
+              type="file"
+              accept={ACCEPT}
+              disabled={busy}
+              onChange={(e) => takeFile(e.target.files?.[0])}
+            />
+            <strong>{picked ? picked.name : 'Drop a song here'}</strong>
+            <span>
+              {picked
+                ? `${(picked.size / (1024 * 1024)).toFixed(1)} MB — ready to split`
+                : 'MP3, WAV, FLAC, M4A up to 80 MB'}
+            </span>
+          </div>
+        )}
 
         <div className="mode-row" role="radiogroup" aria-label="Separation mode">
           <button
@@ -86,15 +148,10 @@ export function UploadHero({ mode, onModeChange, onUpload, busy }: Props) {
           </button>
         </div>
 
-        <button
-          type="button"
-          className="primary-btn"
-          disabled={!picked || busy}
-          onClick={() => picked && onUpload(picked)}
-        >
-          {busy ? 'Uploading…' : 'Split & practice'}
+        <button type="submit" className="primary-btn" disabled={!canSubmit || busy}>
+          {busy ? 'Starting…' : tab === 'youtube' ? 'Split from YouTube' : 'Split & practice'}
         </button>
-      </div>
+      </form>
     </section>
   )
 }

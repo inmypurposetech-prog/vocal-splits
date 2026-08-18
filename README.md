@@ -6,6 +6,7 @@ Upload a track, let [Demucs](https://github.com/facebookresearch/demucs) separat
 
 ## Features
 
+- **YouTube link or file upload** — paste a YouTube / YouTube Music URL, or drop MP3 / WAV / FLAC / M4A
 - **Vocals + instrumental** — fastest path for learning a vocal line
 - **Four stems** — vocals, drums, bass, and other
 - Solo / mute / volume per stem
@@ -49,9 +50,10 @@ The API serves the built frontend from `frontend/dist` when it exists.
 
 ## How it works
 
-1. You upload an audio file (MP3, WAV, FLAC, M4A, …).
-2. The backend runs Meta’s **htdemucs** model and writes stem WAVs.
-3. The practice studio loads every stem into the Web Audio API so you can mix in sync.
+1. You paste a YouTube link or upload an audio file.
+2. For YouTube, the backend downloads audio with [yt-dlp](https://github.com/yt-dlp/yt-dlp) (clips up to 15 minutes).
+3. The backend runs Meta’s **htdemucs** model and writes stem WAVs.
+4. The practice studio loads every stem into the Web Audio API so you can mix in sync.
 
 First separation downloads the Demucs model weights (~80 MB). CPU separation of a 3–4 minute song usually takes a few minutes.
 
@@ -60,6 +62,7 @@ First separation downloads the Demucs model weights (~80 MB). CPU separation of 
 | Method | Path | Description |
 |--------|------|-------------|
 | `POST` | `/api/jobs?mode=two_stems\|four_stems` | Upload audio, start separation |
+| `POST` | `/api/jobs/youtube` | JSON `{ "url", "mode" }` — download YouTube audio, then separate |
 | `GET` | `/api/jobs/{id}` | Job status / stem list |
 | `GET` | `/api/jobs/{id}/stems/{name}` | Download a stem WAV |
 | `DELETE` | `/api/jobs/{id}` | Remove upload + stems |
@@ -67,3 +70,18 @@ First separation downloads the Demucs model weights (~80 MB). CPU separation of 
 ## Note on “voices”
 
 Demucs isolates the **vocal track** from the band (and can further split instruments). It does not split stacked harmony parts into separate singers (soprano / alto / tenor / bass). For that, you would need a multi-track recording or a specialized choir model. For most song-learning, vocals-only and karaoke modes are what you want.
+
+## YouTube downloads
+
+Paste a YouTube or YouTube Music link in the app. Audio is downloaded with yt-dlp (15 minute max).
+
+Some hosts (especially cloud / datacenter IPs) get blocked by YouTube’s bot check. If that happens:
+
+1. Export a `cookies.txt` while signed into YouTube ([yt-dlp cookies guide](https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cookies))
+2. Point the app at it:
+
+```bash
+export VOCAL_SPLITS_YT_COOKIES=/path/to/cookies.txt
+```
+
+Then restart the backend.
