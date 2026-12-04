@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   createJob,
+  createYoutubeJob,
   deleteJob,
   getJob,
   type Job,
@@ -14,7 +15,7 @@ type Phase = 'upload' | 'processing' | 'studio'
 
 export default function App() {
   const [phase, setPhase] = useState<Phase>('upload')
-  const [mode, setMode] = useState<SeparationMode>('two_stems')
+  const [mode, setMode] = useState<SeparationMode>('harmony_parts')
   const [job, setJob] = useState<Job | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -32,10 +33,13 @@ export default function App() {
   const startPolling = useCallback(
     (jobId: string) => {
       stopPolling()
+      let misses = 0
       pollRef.current = window.setInterval(async () => {
         try {
           const next = await getJob(jobId)
+          misses = 0
           setJob(next)
+          setError(null)
           if (next.status === 'ready') {
             stopPolling()
             setPhase('studio')
@@ -45,11 +49,19 @@ export default function App() {
             setPhase('upload')
           }
         } catch (err) {
-          stopPolling()
-          setError(err instanceof Error ? err.message : 'Lost connection to server')
-          setPhase('upload')
+          // Tunnel blips are common on long jobs — keep waiting a while
+          misses += 1
+          if (misses >= 12) {
+            stopPolling()
+            setError(
+              err instanceof Error
+                ? `${err.message}. The job may still be running — refresh and try again shortly.`
+                : 'Lost connection to server',
+            )
+            setPhase('upload')
+          }
         }
-      }, 900)
+      }, 1500)
     },
     [stopPolling],
   )
@@ -64,6 +76,21 @@ export default function App() {
       startPolling(created.id)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Upload failed')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const onYoutube = async (url: string) => {
+    setError(null)
+    setBusy(true)
+    try {
+      const created = await createYoutubeJob(url, mode)
+      setJob(created)
+      setPhase('processing')
+      startPolling(created.id)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'YouTube request failed')
     } finally {
       setBusy(false)
     }
@@ -105,6 +132,7 @@ export default function App() {
           mode={mode}
           onModeChange={setMode}
           onUpload={onUpload}
+          onYoutube={onYoutube}
           busy={busy}
         />
       )}

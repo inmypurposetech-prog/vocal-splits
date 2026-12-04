@@ -22,6 +22,9 @@ export function ProcessingView({ job }: Props) {
         <div className="progress-fill" style={{ width: `${Math.max(pct, 4)}%` }} />
       </div>
       <p>{pct}%</p>
+      <p className="processing-note">
+        Long songs can take several minutes on CPU. Keep this tab open — brief connection blips are OK.
+      </p>
     </section>
   )
 }

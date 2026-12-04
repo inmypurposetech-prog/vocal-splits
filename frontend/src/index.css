@@ -160,6 +160,80 @@ a {
   max-width: 36rem;
 }
 
+.source-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.35rem;
+  padding: 0.3rem;
+  border-radius: 999px;
+  background: rgba(8, 20, 18, 0.65);
+  border: 1px solid rgba(143, 191, 176, 0.16);
+}
+
+.source-tab {
+  border: none;
+  background: transparent;
+  color: var(--cream-dim);
+  border-radius: 999px;
+  padding: 0.55rem 0.8rem;
+  font-weight: 600;
+  transition: background 160ms ease, color 160ms ease;
+}
+
+.source-tab.active {
+  background: rgba(233, 163, 25, 0.18);
+  color: var(--cream);
+}
+
+.youtube-panel {
+  display: grid;
+  gap: 0.55rem;
+  padding: 1.15rem 1.2rem 1.2rem;
+  border-radius: 1.25rem;
+  background: linear-gradient(180deg, rgba(20, 53, 45, 0.55), rgba(12, 31, 26, 0.35));
+  border: 1.5px solid rgba(143, 191, 176, 0.28);
+}
+
+.youtube-label {
+  font-size: 0.82rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--mint);
+  font-weight: 700;
+}
+
+.youtube-input {
+  width: 100%;
+  border: 1px solid rgba(243, 239, 230, 0.16);
+  background: rgba(4, 12, 10, 0.55);
+  color: var(--cream);
+  border-radius: 0.75rem;
+  padding: 0.85rem 0.95rem;
+  outline: none;
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.youtube-input:focus {
+  border-color: rgba(233, 163, 25, 0.7);
+  box-shadow: 0 0 0 3px rgba(233, 163, 25, 0.12);
+}
+
+.youtube-input::placeholder {
+  color: rgba(201, 195, 180, 0.55);
+}
+
+.youtube-hint {
+  margin: 0;
+  color: var(--cream-dim);
+  font-size: 0.88rem;
+  line-height: 1.45;
+}
+
+.youtube-hint code {
+  font-size: 0.8em;
+  color: var(--mint);
+}
+
 .dropzone {
   position: relative;
   border: 1.5px dashed rgba(143, 191, 176, 0.45);
@@ -205,11 +279,13 @@ a {
 }
 
 .mode-chip {
+  flex: 1 1 10rem;
+  text-align: left;
   border: 1px solid rgba(243, 239, 230, 0.14);
   background: rgba(12, 31, 26, 0.65);
   color: var(--cream-dim);
-  border-radius: 999px;
-  padding: 0.55rem 0.95rem;
+  border-radius: 1rem;
+  padding: 0.7rem 0.95rem;
   transition: all 160ms ease;
 }
 
@@ -276,6 +352,13 @@ a {
 .processing p {
   margin: 0;
   color: var(--cream-dim);
+}
+
+.processing-note {
+  max-width: 28rem;
+  margin: 0.35rem auto 0 !important;
+  font-size: 0.9rem;
+  opacity: 0.85;
 }
 
 .progress-track {
